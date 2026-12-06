@@ -62,6 +62,7 @@ const EXENTOS: Record<string, Record<string, string>> = {
     seedItemIds: "el wow no ofrece anclar prendas",
     plannedFor: "el primer look es de hoy; planear otros días vive en /hoy",
     fechaLocal: "sin planear para otro día, la fecha local no cambia nada",
+    excluirItemIds: "el wow no ofrece cambiar prendas; 'rehacer sin ella' va por /api/look-of-day",
     // No los lee por nombre: le pasa el body ENTERO a resolveWeather(body),
     // que sí los mira. Llegan a su destino por otra puerta.
     lat: "los consume resolveWeather(body)",

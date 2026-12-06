@@ -197,13 +197,22 @@ export default async function HoyPage({
   let lookAbierto: { outfit: HoyOutfit; paraFecha: string | null; voto: "up" | "down" | null } | null =
     null;
   if (typeof lookParam === "string" && lookParam) {
-    const { data: fila } = await supabase
-      .from("outfits")
-      .select("id, item_ids, title, explanation, tip, tryon_path, favorited_at, gen_status, planned_for")
-      .eq("id", lookParam)
-      .eq("user_id", profile.id)
-      .is("deleted_at", null)
-      .maybeSingle();
+    // Si al look le cambiaron una prenda (0191), la URL sigue apuntando al
+    // original: se sigue la cadena hasta el vigente. Sin esto, recargar después
+    // de cambiar resucita el viejo, y cambiarlo otra vez dice "ya lo cambiaste".
+    let fila: Record<string, unknown> | null = null;
+    let id: string | null = lookParam;
+    for (let saltos = 0; id && saltos < 10; saltos++) {
+      const res: { data: Record<string, unknown> | null } = await supabase
+        .from("outfits")
+        .select("id, item_ids, title, explanation, tip, tryon_path, favorited_at, gen_status, planned_for, reemplazado_por")
+        .eq("id", id)
+        .eq("user_id", profile.id)
+        .is("deleted_at", null)
+        .maybeSingle<Record<string, unknown>>();
+      fila = res.data;
+      id = (res.data?.reemplazado_por as string | null) ?? null;
+    }
     if (fila && ((fila.gen_status as string | null) ?? "ready") === "ready") {
       const [outfit, { data: votos }] = await Promise.all([
         shape(supabase, fila as Parameters<typeof shape>[1]),
@@ -232,6 +241,7 @@ export default async function HoyPage({
       .is("deleted_at", null)
       .eq("is_look_of_day", false)
       .eq("gen_status", "ready")
+      .is("reemplazado_por", null)
       .gte("planned_for", fechaUtc(-1))
       .lte("planned_for", fechaUtc(1));
     hayPlaneado = (count ?? 0) > 0;

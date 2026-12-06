@@ -88,6 +88,11 @@ export type LookInput = {
    * esta fecha y ese día amanece siendo el look del día.
    */
   plannedFor?: string | null;
+  /**
+   * "Rehacer el look sin ella" (cambiar una prenda): prendas que esa
+   * generación no puede usar. Sólo de esa petición; no se guarda.
+   */
+  excluirItemIds?: string[];
 } & ({ lat: number; lon: number } | { weather: { temp_c: number; condition: string } });
 
 // Prenda del clóset para el picker de ancla (foto resuelta en el server).

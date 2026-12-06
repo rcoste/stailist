@@ -30,6 +30,9 @@ export default async function HistorialPage({
     .select("id, title, explanation, tip, occasion, item_ids, created_at, favorited_at, tryon_path, photo_path, resumen, source")
     .eq("user_id", profile.id)
     .is("deleted_at", null)
+    // Un look que se cambió por otro (cambiar una prenda, 0191) ya no se lista:
+    // vive el nuevo. El original se queda en la base con sus votos.
+    .is("reemplazado_por", null)
     // Diarios siempre; los promovidos del viaje solo mientras sigan favoriteados
     // (quitar el favorito los saca del historial sin borrar la fila).
     .or("source.eq.daily,favorited_at.not.is.null")

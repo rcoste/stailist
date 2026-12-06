@@ -219,9 +219,9 @@ describe("cuántas quedan (sólo lo usa el lote de fotos)", () => {
 });
 
 describe("los mensajes", () => {
-  const recursos: Recurso[] = ["looks", "avatar", "tryon", "fotos", "renders", "ideal"];
+  const recursos: Recurso[] = ["looks", "avatar", "tryon", "fotos", "renders", "ideal", "cambios"];
 
-  it("existen para los seis recursos", () => {
+  it("existen para los siete recursos", () => {
     for (const r of recursos) expect(MENSAJE_CUOTA[r].length).toBeGreaterThan(10);
   });
 

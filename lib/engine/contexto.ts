@@ -49,6 +49,12 @@ export type BaseDelMotor = {
   allItems: EngineItem[];
   recentCombos: string[][];
   tasteSignal: TasteSignal;
+  /**
+   * "No la tengo a la mano" (migración 0191): id → la fecha LOCAL en que no
+   * está (un día exacto). Se aplica en construirContexto contra la fecha del look, no aquí: la
+   * base no sabe para qué día es el look (hoy, o un día de "arma tu semana").
+   */
+  noDisponibleEl?: Map<string, string>;
 };
 
 /**
@@ -61,7 +67,7 @@ export async function cargarBaseDelMotor(
   supabase: SupabaseClient,
   userId: string
 ): Promise<{ base: BaseDelMotor } | { error: "closet_vacio" }> {
-  const [profileRes, itemsRes, recentRes, tasteSignal] = await Promise.all([
+  const [profileRes, itemsRes, recentRes, tasteSignal, noDispRes] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", userId).single(),
     supabase
       .from("items")
@@ -89,6 +95,16 @@ export async function cargarBaseDelMotor(
         new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString()
       ),
     loadTasteSignal(supabase, userId),
+    // Consulta APARTE y no una columna más en el select de arriba, a propósito:
+    // si la columna no existiera (código publicado antes que la migración), el
+    // select de prendas fallaría y con él TODOS los looks. Así, lo peor que
+    // pasa es que la marca no se respete.
+    supabase
+      .from("items")
+      .select("id, no_disponible_el")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .not("no_disponible_el", "is", null),
   ]);
 
   const profile = profileRes.data as PerfilMotor | null;
@@ -109,6 +125,11 @@ export async function cargarBaseDelMotor(
       allItems,
       recentCombos: (recentRes.data ?? []).map((o) => o.item_ids as string[]),
       tasteSignal,
+      noDisponibleEl: new Map(
+        noDispRes.error
+          ? []
+          : (noDispRes.data ?? []).map((r) => [r.id as string, r.no_disponible_el as string])
+      ),
     },
   };
 }
@@ -160,7 +181,36 @@ export type PeticionDeLook = {
   /** @deprecated El singular de antes. Se sigue leyendo para no romper llamadas viejas. */
   seedItemId?: string | null;
   formality?: string | null;
+  /**
+   * La fecha LOCAL del look (hoy, o la del día planeado). Con ella se sacan las
+   * prendas que la persona marcó "no la tengo a la mano" hasta esa fecha. Sin
+   * fecha (comparador, evales) no se saca nada: medir no depende de la ropa
+   * sucia de nadie.
+   */
+  fecha?: string | null;
+  /**
+   * Prendas que esta generación NO puede usar: "rehaz el look sin ella" tras un
+   * "no me late". Sólo para esta petición; no se guarda.
+   */
+  excluirItemIds?: string[] | null;
 };
+
+/**
+ * Qué prendas no entran a ESTE look: las que pidió excluir y las que marcó "no
+ * la tengo a la mano" para la fecha del look. Exportada para probarla sola.
+ */
+export function prendasFueraDelLook(
+  noDisponibleEl: ReadonlyMap<string, string>,
+  p: Pick<PeticionDeLook, "fecha" | "excluirItemIds">
+): Set<string> {
+  const fuera = new Set<string>(
+    (p.excluirItemIds ?? []).filter((x): x is string => typeof x === "string" && !!x)
+  );
+  if (p.fecha) {
+    for (const [id, el] of noDisponibleEl) if (el === p.fecha) fuera.add(id);
+  }
+  return fuera;
+}
 
 /** Tope del plan escrito a mano que ve el motor.
  *
@@ -191,7 +241,12 @@ export function construirContexto(
   // Ancla (Hoy): la prenda fijada debe estar disponible para el motor aunque
   // esté vetada o de otra temporada — es elección explícita de la usuaria. Si
   // ya no existe (borrada), cae a sin-ancla.
-  const items = [...base.items];
+  // Fuera lo que no está disponible ese día o se pidió excluir. Va ANTES de las
+  // anclas a propósito: si la persona fija como ancla una prenda que marcó
+  // "no la tengo", el ancla gana (el bucle de abajo la re-inyecta desde
+  // allItems) — elegirla explícitamente dice más que la marca de la mañana.
+  const fuera = prendasFueraDelLook(base.noDisponibleEl ?? new Map(), p);
+  const items = base.items.filter((i) => !fuera.has(i.id));
   // Se aceptan las dos formas y se normaliza a lista: `seedItemIds` es la nueva
   // y `seedItemId` la de antes. Sin esto, una llamada vieja (un cliente sin
   // recargar, un test) perdería el ancla en silencio, que es exactamente la
