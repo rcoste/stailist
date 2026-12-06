@@ -70,6 +70,9 @@ export async function loadUltimoLook(
     )
     .eq("user_id", userId)
     .is("deleted_at", null)
+    // Un look que se cambió por otro (cambiar una prenda, 0191) ya no se lista:
+    // vive el nuevo. El original se queda en la base con sus votos.
+    .is("reemplazado_por", null)
     .eq("source", "daily")
     // gen_status null = look completo de antes de la generación en background.
     .or("gen_status.is.null,gen_status.eq.ready")

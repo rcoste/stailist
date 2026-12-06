@@ -33,6 +33,8 @@ import { HomeChecklist } from "@/components/home-checklist";
 import { VolverEnHeader } from "@/components/volver-en-header";
 import { CorreoOptInCard } from "@/components/correo-opt-in-card";
 import type { HomeChecklist as HomeChecklistData } from "@/lib/home-checklist";
+import { CambiarPrenda, type LookCambiado, type PedidoRehacer } from "@/components/cambiar-prenda";
+import type { TryonPrenda } from "@/components/tryon-view";
 
 export type HoyOutfit = {
   id: string;
@@ -204,6 +206,15 @@ export function HoyClient({
   const [avisoUltimoMsg, setAvisoUltimoMsg] = useState<string | null>(null);
   const avisoTimer = useRef(0);
   useEffect(() => () => clearTimeout(avisoTimer.current), []);
+  // El acuse de "cambiar una prenda". Vive aquí y no en ReadyView: el look
+  // cambiado es OTRO outfit, así que ReadyView (keyed por id) se remonta justo
+  // cuando el acuse tiene que verse.
+  const [acuseCambio, setAcuseCambio] = useState<string | null>(null);
+  const acuseTimer = useRef(0);
+  useEffect(() => () => clearTimeout(acuseTimer.current), []);
+  // "Rehacer sin ella" cuando no hay con qué rehacer directo (look cargado sin
+  // clima guardado): se abre el wizard y la exclusión viaja con lo que elija.
+  const excluirPendiente = useRef<string[]>([]);
   const avisarUltimo = () => {
     setAvisoUltimoMsg("no pude abrir el look — inténtalo otra vez");
     clearTimeout(avisoTimer.current);
@@ -385,7 +396,11 @@ export function HoyClient({
 
   const generar = useCallback(
     async (input: LookInput, force: boolean, forceAnchor = false) => {
-      lastInput.current = input;
+      // La exclusión de "rehacer sin ella" es de ESA generación: no se queda
+      // pegada al siguiente "otro look".
+      const sinExcluir = { ...input };
+      delete sinExcluir.excluirItemIds;
+      lastInput.current = sinExcluir;
       lastForceAnchor.current = forceAnchor;
       cancelPoll.current?.();
       setState({ kind: "generating", outfitId: "" });
@@ -700,7 +715,11 @@ export function HoyClient({
         desdeElQuiz={desdeElQuiz}
         closet={closet}
         defaultSeedItemIds={seedItemIds}
-        onPick={(input) => generar(input, pendingForce.current)}
+        onPick={(input) => {
+          const excluir = excluirPendiente.current;
+          excluirPendiente.current = [];
+          generar(excluir.length ? { ...input, excluirItemIds: excluir } : input, pendingForce.current);
+        }}
         // Salir del wizard (paso 1): vuelve al look del día si lo hay, o al home
         // (estado idle, con la tab bar) — NUNCA a un loop que re-abra el wizard.
         onExit={() => {
@@ -864,12 +883,68 @@ export function HoyClient({
     });
   }
 
+  // CAMBIAR UNA PRENDA: el look nuevo toma el LUGAR del viejo —misma pestaña
+  // del trío, mismo principal si lo era—, igual que hace el servidor con
+  // is_look_of_day y grupo_generacion.
+  function reemplazarLook(viejoId: string, nuevo: LookCambiado, acuse: string) {
+    setState((prev) => {
+      if (prev.kind !== "ready") return prev;
+      const cambia = (o: HoyOutfit): HoyOutfit => (o.id === viejoId ? (nuevo as HoyOutfit) : o);
+      return { ...prev, outfit: cambia(prev.outfit), alternos: prev.alternos?.map(cambia) };
+    });
+    setAcuseCambio(acuse);
+    clearTimeout(acuseTimer.current);
+    acuseTimer.current = window.setTimeout(() => setAcuseCambio(null), 2600);
+  }
+
+  // "Rehacer el look completo sin ella": el camino de "otro look", con la
+  // prenda fuera. Si este look se pidió en esta sesión, se rehace con TODO lo
+  // que se pidió (evento, formalidad, noche); si no, con lo que el look trae
+  // guardado (ocasión, plan, clima). Sin nada de eso, el wizard.
+  function rehacerSin(pedido: PedidoRehacer | null, excluir: string[], paraFecha: string | null) {
+    const fechaLocal = fmtFechaLocal(new Date());
+    const li = lastInput.current;
+    // El pedido de la sesión sólo sirve si es el de ESTE look: abrir el de hoy
+    // desde "último look" después de armar el del jueves no debe rehacer el
+    // del jueves. Mismo día y misma ocasión, o se usa lo que el look guarda.
+    const esDeEsteLook =
+      li &&
+      (!pedido ||
+        (li.objective === pedido.objective && (li.plannedFor ?? null) === (pedido.plannedFor ?? null)));
+    if (li && esDeEsteLook) {
+      // La prenda que se quita también sale de las fijadas: una fijación la
+      // volvería a meter (en el motor el ancla gana a la exclusión).
+      const seedItemIds = li.seedItemIds?.filter((id) => !excluir.includes(id));
+      generar({ ...li, seedItemIds, fechaLocal, excluirItemIds: excluir }, true, lastForceAnchor.current);
+      return;
+    }
+    if (pedido) {
+      generar(
+        {
+          objective: pedido.objective,
+          plan: pedido.plan,
+          momento: "dia",
+          weather: pedido.weather,
+          techado: pedido.techado,
+          fechaLocal,
+          plannedFor: pedido.plannedFor ?? paraFecha ?? null,
+          excluirItemIds: excluir,
+        },
+        true
+      );
+      return;
+    }
+    excluirPendiente.current = excluir;
+    startGen(true);
+  }
+
   // El trío: el principal + sus alternos. Las pestañas viven DENTRO de
   // ReadyView (su raíz tiene el alto acotado y un row externo se lo rompería).
   const trio = [state.outfit, ...(state.alternos ?? [])];
   const idxVisible = Math.min(lookVisible, trio.length - 1);
   const visible = trio[idxVisible];
   return (
+    <>
     <ReadyView
       key={visible.id}
       outfit={visible}
@@ -894,7 +969,11 @@ export function HoyClient({
       lookIndex={idxVisible}
       lookCount={trio.length}
       onVerLook={setLookVisible}
+      onCambiado={reemplazarLook}
+      onRehacer={(pedido, excluir) => rehacerSin(pedido, excluir, state.paraFecha ?? null)}
     />
+    <Toast message={acuseCambio} />
+    </>
   );
 }
 
@@ -922,6 +1001,8 @@ function ReadyView({
   lookIndex = 0,
   lookCount = 1,
   onVerLook,
+  onCambiado,
+  onRehacer,
 }: {
   outfit: HoyOutfit;
   userId: string;
@@ -944,7 +1025,13 @@ function ReadyView({
   lookIndex?: number;
   lookCount?: number;
   onVerLook?: (i: number) => void;
+  /** Cambiar una prenda: el look nuevo (otra fila) reemplaza a éste. */
+  onCambiado: (viejoId: string, nuevo: LookCambiado, acuse: string) => void;
+  /** "Rehacer el look completo sin ella". */
+  onRehacer: (pedido: PedidoRehacer | null, excluir: string[]) => void;
 }) {
+  // La prenda cuya hoja de "cambiar" está abierta.
+  const [cambiando, setCambiando] = useState<TryonPrenda | null>(null);
   // Hoja de razones del 👎. Tenía una segunda entrada ("otro look", modo skip)
   // que se fue con el botón: hoy sólo se abre desde el voto.
   const [skipOpen, setSkipOpen] = useState(false);
@@ -1056,6 +1143,7 @@ function ReadyView({
           avatarHref={t.mode === "sin_avatar" ? t.avatarHref : null}
           vermeSub="~20 s"
           seccionLabel={paraFecha ? fechaLegible(paraFecha) : undefined}
+          onCambiarPrenda={setCambiando}
         />
       </div>
 
@@ -1065,6 +1153,20 @@ function ReadyView({
           salir no sabría qué picarle". Va al header por portal (el header lo
           pinta el AppShell del server y no sabe en qué estado está /hoy). */}
       <VolverEnHeader label={volverLabel} onClick={onInicio} />
+
+      <CambiarPrenda
+        outfitId={outfit.id}
+        prenda={cambiando}
+        onClose={() => setCambiando(null)}
+        onCambiado={(nuevo, acuse) => {
+          setCambiando(null);
+          onCambiado(outfit.id, nuevo, acuse);
+        }}
+        onRehacer={(pedido, excluir) => {
+          setCambiando(null);
+          onRehacer(pedido, excluir);
+        }}
+      />
 
       {skipOpen ? (
         <SkipReasons

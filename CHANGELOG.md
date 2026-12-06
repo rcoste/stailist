@@ -2,6 +2,56 @@
 
 Cambios notables de stailist. Formato basado en [Keep a Changelog](https://keepachangelog.com/es/); versiones `MAJOR.MINOR.PATCH.MICRO`.
 
+## [0.2.421.0] - 2026-12-05 — cambiar una prenda del look
+
+Cada prenda del look del día (y de los planeados) trae un botón ↻ en su esquina.
+Hasta hoy la única salida era "otro look", que tira las cuatro prendas para
+cambiar una. Dos de las personas que más usan la app lo pidieron con palabras
+distintas: "los tenis no me gustan" y "que se pueda elegir otra prenda cuando no
+está disponible, pedirle que cambie cierta prenda o que reestructure el look".
+
+- Primero el porqué, porque cambia la respuesta. **"No la tengo a la mano"**
+  (sucia, prestada, en la tintorería): busca la más parecida para que siga
+  siendo el mismo look, conserva su nombre, y la prenda no vuelve a entrar en
+  ningún look de ese día (`items.no_disponible_el`, un día exacto, vuelve sola
+  al siguiente). **"No me late con este look"**: busca otro aire, no la misma
+  prenda en otro tono.
+- La hoja se llena al instante con lo que cabe en ese lugar: misma zona del
+  cuerpo, disponible, y sin romper ninguna regla de la casa (las mismas que
+  revisan los looks del motor; `lib/cambio-prenda/candidatas.ts`). Unos
+  segundos después llegan arriba hasta tres sugerencias de la stylist, cada una
+  con su porqué. Elegir una sugerencia no paga otra llamada; elegir a mano hace
+  que la stylist reescriba el porqué del look (y lo diga con tacto si algo no
+  cuadra). La que estaba antes sale primero con la marca "la de antes".
+- "Rehacer el look completo sin ella" usa el camino de "otro look" con la
+  prenda excluida. "¿La que quieres no está? Súbela a tu clóset" lleva al clóset.
+- Una pieza de traje no se cambia sola: el traje va completo.
+- El look cambiado es una fila NUEVA que apunta a la original (`derivado_de` /
+  `reemplazado_por`, migración 0191, aplicada). Así el 👎 que se le dio al look
+  original no se le atribuye a la prenda que se acaba de elegir. Las pantallas
+  que listan looks (diario, último look, semana, el trío) esconden la original.
+- Evento `look_swap` con el motivo. El motor TODAVÍA NO lo lee: "no me late" es
+  señal de gusto y "no la tengo" no; enseñárselo al motor es un cambio aparte
+  que se mide antes.
+- Freno: 40 sugerencias al día (`CUOTAS.cambios`); si se acaba, el cambio se
+  sigue pudiendo hacer a mano con un texto sin IA.
+- Medido en seco sobre tres looks reales (`scripts/medir-cambio-prenda.ts`): las
+  reglas tumban lo que deben (zapatos de gamuza con llovizna, suéter sin base) y
+  la primera versión del texto inventaba prendas para "agregar" y decía que un
+  cambio de gris a café "casi no se nota". Se corrigió antes de publicar
+  (`cambio-v2`), y dos sugerencias de la misma categoría y color ya no cuentan
+  como dos opciones.
+- Una revisión adversarial antes de publicar encontró seis fallas, que se
+  corrigieron: "no la tengo a la mano" se guardaba con sólo abrir la hoja (ahora
+  al aplicar o rehacer); recargar `/hoy?look=` resucitaba el look viejo (ahora
+  sigue la cadena); "rehacer" podía devolver la prenda si estaba fijada, o
+  rehacer otro look pedido antes en la sesión; dos pestañas podían derivar dos
+  looks del mismo (el reemplazo ahora es condicional); y el ❤️ se perdía.
+- Límites conocidos, no arreglados: la marca de "no la tengo" guarda UN día, así
+  que marcarla en un look planeado pisa la de hoy; y rehacer un look de noche
+  abierto desde el diario (sin el pedido de la sesión) lo rehace como de día,
+  porque el look no guarda si era de día o de noche.
+
 ## [0.2.420.0] - 2026-11-21 — avisos en el teléfono: "¿qué te pones hoy?"
 
 Quien tiene la app en su pantalla de inicio puede recibir un aviso cada mañana

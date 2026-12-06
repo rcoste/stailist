@@ -28,7 +28,7 @@ import { registrarError } from "@/lib/errores";
 // El tope sólo aparece cuando se toca.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type Recurso = "looks" | "avatar" | "tryon" | "fotos" | "renders" | "ideal";
+export type Recurso = "looks" | "avatar" | "tryon" | "fotos" | "renders" | "ideal" | "cambios";
 
 /** Cuántas veces al día. Aprobados por Roberto el 2026-09-02. */
 export const CUOTAS: Record<Recurso, number> = {
@@ -73,6 +73,12 @@ export const CUOTAS: Record<Recurso, number> = {
   // del precalentado por visita (lib/prewarm-renders.ts). A $0.033 cada uno
   // (Nano Banana 2.1 desde el 2026-10-13), un día entero son ~$1.30.
   ideal: 40,
+  // CAMBIAR UNA PRENDA DEL LOOK (2026-12-05). Una llamada de texto corta
+  // (~$0.01) por cada vez que se piden sugerencias o se elige a mano. 40 es el
+  // mismo número que los looks: quien cambia una prenda es quien no quiso
+  // gastar un look entero en ello, y nadie debería toparse antes con esto que
+  // con aquello.
+  cambios: 40,
 };
 
 /**
@@ -107,6 +113,7 @@ const TAREAS: Record<Recurso, string[]> = {
   // un +1 por cápsula armada. Se acepta a sabiendas: separar la etiqueta
   // partiría la historia del panel de IA por un dibujo de diferencia.
   ideal: ["capsula-ideal"],
+  cambios: ["cambio-prenda"],
 };
 
 /**
@@ -126,6 +133,7 @@ export const MENSAJE_CUOTA: Record<Recurso, string> = {
   // la prenda con su foto original y lo cuenta al final.
   renders: "por hoy ya pulí 120 prendas. mañana sigo con las demás.",
   ideal: "por hoy ya dibujé 40 prendas de tu cápsula. las demás las puedes pedir mañana.",
+  cambios: "por hoy ya te cambié 40 prendas. mañana seguimos — mientras, \"rehacer el look\" sigue a la mano.",
 };
 
 /**

@@ -104,6 +104,7 @@ export function LookDetail({
   avatarHref = null,
   vermeSub,
   seccionLabel,
+  onCambiarPrenda,
 }: {
   nombre: string;
   prendas: LookDetailPrenda[];
@@ -136,6 +137,9 @@ export function LookDetail({
   /** Eyebrow de fecha, SOLO cuando el look no es de hoy ("el jueves 13"). Sin
    *  él no se pinta nada: sobre el look de hoy, "hoy" es ruido. */
   seccionLabel?: string;
+  /** Cambiar UNA prenda (sólo el look del día). Sin esto, la retícula no
+   *  enseña el botón — el wow y el diario se ven como siempre. */
+  onCambiarPrenda?: (prenda: LookDetailPrenda) => void;
 }) {
   // Vista elegida a mano; si es null, el default sale del estado del render.
   const [manual, setManual] = useState<"look" | "me" | null>(null);
@@ -250,7 +254,7 @@ export function LookDetail({
                 que los ibas a englobar". */}
             {/* La retícula toma el alto flexible y se ajusta para que quepa. */}
             <div className="min-h-0 flex-1">
-              <PrendasGrid prendas={prendas} />
+              <PrendasGrid prendas={prendas} onCambiar={onCambiarPrenda} />
             </div>
           </div>
         ) : (

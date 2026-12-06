@@ -106,3 +106,37 @@ describe("construirContexto", () => {
     expect(ctx.recentCombos).toEqual([["a", "b"]]);
   });
 });
+
+// CAMBIAR UNA PRENDA (2026-12-05): "no la tengo a la mano" vale UN día exacto y
+// "rehacer sin ella" sólo esa petición. Lo que se fija aquí es que la marca no
+// se escape a otro día y que un ancla elegida a propósito le gane a la marca.
+describe("prendas fuera del look", () => {
+  const marcas = new Map([["b", "2026-12-05"]]);
+
+  it("la marcada 'no la tengo' sale sólo de los looks de ESE día", () => {
+    const hoy = construirContexto(base({ noDisponibleEl: marcas }), { ...peticion, fecha: "2026-12-05" });
+    expect(hoy.items.map((i) => i.id)).toEqual(expect.not.arrayContaining(["b"]));
+    const jueves = construirContexto(base({ noDisponibleEl: marcas }), { ...peticion, fecha: "2026-12-10" });
+    expect(jueves.items.map((i) => i.id)).toContain("b");
+  });
+
+  it("sin fecha (comparador, evales) no se saca nada", () => {
+    const ctx = construirContexto(base({ noDisponibleEl: marcas }), peticion);
+    expect(ctx.items.map((i) => i.id)).toContain("b");
+  });
+
+  it("'rehacer sin ella' saca la prenda de esa generación", () => {
+    const ctx = construirContexto(base(), { ...peticion, excluirItemIds: ["c"] });
+    expect(ctx.items.map((i) => i.id)).not.toContain("c");
+  });
+
+  it("si la fija como ancla, el ancla gana a la marca", () => {
+    const ctx = construirContexto(base({ noDisponibleEl: marcas }), {
+      ...peticion,
+      fecha: "2026-12-05",
+      seedItemIds: ["b"],
+    });
+    expect(ctx.items.map((i) => i.id)).toContain("b");
+    expect(ctx.seedItemIds).toEqual(["b"]);
+  });
+});

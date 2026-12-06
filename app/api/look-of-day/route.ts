@@ -38,6 +38,9 @@ async function promoverPlaneado(
     .eq("planned_for", today)
     .eq("is_look_of_day", false)
     .eq("gen_status", "ready")
+    // Un look que se cambió por otro (cambiar una prenda, 0191) ya no se lista:
+    // vive el nuevo. El original se queda en la base con sus votos.
+    .is("reemplazado_por", null)
     // Varios looks para la misma fecha: el más reciente gana (los demás quedan
     // en historial, como cualquier look).
     .order("created_at", { ascending: false })
@@ -313,6 +316,9 @@ async function alternosDe(supabase: SupabaseClient, userId: string, principalId:
     .eq("grupo_generacion", principalId)
     .eq("gen_status", "ready")
     .is("deleted_at", null)
+    // Un look que se cambió por otro (cambiar una prenda, 0191) ya no se lista:
+    // vive el nuevo. El original se queda en la base con sus votos.
+    .is("reemplazado_por", null)
     .order("created_at");
   return Promise.all((data ?? []).map((a) => shape(supabase, a)));
 }

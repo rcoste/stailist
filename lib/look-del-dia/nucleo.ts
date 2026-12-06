@@ -76,7 +76,20 @@ export type Body = {
   plannedFor?: string;
   /** Sólo /api/semana: la ocasión es de ESE día, no se guarda en el perfil. */
   noPersistirObjetivo?: boolean;
+  /**
+   * "Rehaz el look sin ella" (cambiar una prenda, 2026-12-05): prendas que ESTA
+   * generación no puede usar. No se guarda — para "no la tengo a la mano" está
+   * items.no_disponible_hasta, que sí dura todo el día.
+   */
+  excluirItemIds?: string[];
 };
+
+/** Las prendas a excluir que trae la petición, sanas (sólo strings, máx. 10). */
+export function excluidasDe(body: Body): string[] {
+  return Array.isArray(body.excluirItemIds)
+    ? body.excluirItemIds.filter((x): x is string => typeof x === "string" && !!x).slice(0, 10)
+    : [];
+}
 
 
 export const todayStr = () => new Date().toISOString().slice(0, 10);
@@ -284,6 +297,10 @@ export async function generateInto(
       // NO se persiste: es del día, como el paraguas. Solo cuenta si su código
       // de trabajo es "variable" (el prompt lo ignora en los otros tres).
       veCliente: typeof body.veCliente === "boolean" ? body.veCliente : null,
+      // La fecha del look —hoy o la planeada— decide qué prendas marcadas "no
+      // la tengo a la mano" quedan fuera. Una marca de hoy no toca el jueves.
+      fecha: plannedFor ?? fechaLocalDe(body),
+      excluirItemIds: excluidasDe(body),
     });
     // Las que el contexto RESOLVIÓ — pueden ser menos que las pedidas: una
     // prenda borrada se cae y las demás siguen. Nombre propio para no tapar a

@@ -299,6 +299,9 @@ export async function GET(request: NextRequest) {
     .select("id, item_ids, title, explanation, tip, occasion, plan_semana, gen_status, gen_error, created_at, planned_for")
     .eq("user_id", user.id)
     .is("deleted_at", null)
+    // Un look que se cambió por otro (cambiar una prenda, 0191) ya no se lista:
+    // vive el nuevo. El original se queda en la base con sus votos.
+    .is("reemplazado_por", null)
     .in("planned_for", fechas)
     .order("created_at", { ascending: false });
 

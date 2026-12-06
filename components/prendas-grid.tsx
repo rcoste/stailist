@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { TryonPrenda } from "@/components/tryon-view";
+import { Icon } from "@/components/icon";
 import { agruparConjuntos } from "@/lib/traje";
 
 // Retícula de prendas del detalle del look — COMPARTIDA por Hoy/wow e Historial
@@ -30,7 +31,23 @@ import { agruparConjuntos } from "@/lib/traje";
 //
 // Sin id (comparador, evales, clósets ajenos) el tile sigue siendo un div, como
 // era antes: no hay ficha que abrir.
-function Tile({ prenda, sinNombre }: { prenda: TryonPrenda; sinNombre?: boolean }) {
+//
+// EL BOTÓN DE CAMBIAR (2026-12-05) es un hermano del enlace, no un hijo: un
+// botón dentro de un <a> es HTML inválido y el tap se lo comería el enlace. Sólo
+// sale donde quien pinta la retícula sabe cambiar (hoy: el look del día) — el
+// diario y el comparador no pasan `onCambiar` y se ven igual que siempre. Es el
+// mismo botón redondo de "compartir" sobre el render (tryon-view), en chico.
+type AlCambiar = ((p: TryonPrenda) => void) | undefined;
+
+function Tile({
+  prenda,
+  sinNombre,
+  onCambiar,
+}: {
+  prenda: TryonPrenda;
+  sinNombre?: boolean;
+  onCambiar?: AlCambiar;
+}) {
   const cuerpo = (
     <>
       {prenda.imagen ? (
@@ -64,7 +81,7 @@ function Tile({ prenda, sinNombre }: { prenda: TryonPrenda; sinNombre?: boolean 
   const marco =
     "relative block h-full w-full overflow-hidden rounded-sm border border-line bg-tile";
   if (!prenda.id) return <div className={marco}>{cuerpo}</div>;
-  return (
+  const enlace = (
     <Link
       href={`/closet?prenda=${prenda.id}`}
       aria-label={`ver ${prenda.nombre} en tu clóset`}
@@ -72,6 +89,20 @@ function Tile({ prenda, sinNombre }: { prenda: TryonPrenda; sinNombre?: boolean 
     >
       {cuerpo}
     </Link>
+  );
+  if (!onCambiar) return enlace;
+  return (
+    <div className="relative h-full w-full">
+      {enlace}
+      <button
+        type="button"
+        onClick={() => onCambiar(prenda)}
+        aria-label={`cambiar ${prenda.nombre}`}
+        className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-surface/80 text-ink backdrop-blur transition-colors after:absolute after:-inset-1.5 after:content-[''] hover:bg-surface"
+      >
+        <Icon name="repetir" size={15} />
+      </button>
+    </div>
   );
 }
 
@@ -83,7 +114,15 @@ function Tile({ prenda, sinNombre }: { prenda: TryonPrenda; sinNombre?: boolean 
 // Va a todo lo ancho porque dos fotos dentro de media celda se leerían como
 // miniaturas de otra cosa; a ancho completo cada pieza mide lo mismo que
 // cualquier otro tile.
-function TileConjunto({ nombre, piezas }: { nombre: string; piezas: TryonPrenda[] }) {
+function TileConjunto({
+  nombre,
+  piezas,
+  onCambiar,
+}: {
+  nombre: string;
+  piezas: TryonPrenda[];
+  onCambiar?: AlCambiar;
+}) {
   return (
     <div className="flex h-full min-h-0 flex-col gap-1 rounded-sm border border-line bg-tile p-1">
       <div
@@ -91,7 +130,7 @@ function TileConjunto({ nombre, piezas }: { nombre: string; piezas: TryonPrenda[
         style={{ gridTemplateColumns: `repeat(${piezas.length}, minmax(0,1fr))` }}
       >
         {piezas.map((p, i) => (
-          <Tile key={i} prenda={p} sinNombre />
+          <Tile key={i} prenda={p} sinNombre onCambiar={onCambiar} />
         ))}
       </div>
       <span className="shrink-0 truncate px-1 pb-0.5 text-center text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">
@@ -101,7 +140,14 @@ function TileConjunto({ nombre, piezas }: { nombre: string; piezas: TryonPrenda[
   );
 }
 
-export function PrendasGrid({ prendas }: { prendas: TryonPrenda[] }) {
+export function PrendasGrid({
+  prendas,
+  onCambiar,
+}: {
+  prendas: TryonPrenda[];
+  /** Si viene, cada prenda trae su botón de cambiar (ver Tile). */
+  onCambiar?: AlCambiar;
+}) {
   const celdas = agruparConjuntos(prendas);
   const trajes = celdas.filter((c) => c.tipo === "conjunto");
   const sueltas = celdas.flatMap((c) => (c.tipo === "prenda" ? [c.prenda] : []));
@@ -115,7 +161,7 @@ export function PrendasGrid({ prendas }: { prendas: TryonPrenda[] }) {
     <div className="flex min-h-0 flex-[3] flex-col gap-2">
       {trajes.map((c, i) =>
         c.tipo === "conjunto" ? (
-          <TileConjunto key={i} nombre={c.nombre} piezas={c.piezas} />
+          <TileConjunto key={i} nombre={c.nombre} piezas={c.piezas} onCambiar={onCambiar} />
         ) : null
       )}
     </div>
@@ -129,7 +175,7 @@ export function PrendasGrid({ prendas }: { prendas: TryonPrenda[] }) {
       return (
         <div className="grid h-full min-h-0 grid-cols-2 gap-2 [grid-auto-rows:minmax(0,1fr)]">
           {sueltas.map((p, i) => (
-            <Tile key={i} prenda={p} />
+            <Tile key={i} prenda={p} onCambiar={onCambiar} />
           ))}
         </div>
       );
@@ -141,7 +187,7 @@ export function PrendasGrid({ prendas }: { prendas: TryonPrenda[] }) {
       <div className="flex h-full min-h-0 flex-col gap-2">
         <div className="grid min-h-0 flex-[3] grid-cols-2 gap-2 [grid-auto-rows:minmax(0,1fr)]">
           {protag.map((p, i) => (
-            <Tile key={i} prenda={p} />
+            <Tile key={i} prenda={p} onCambiar={onCambiar} />
           ))}
         </div>
         <div
@@ -149,7 +195,7 @@ export function PrendasGrid({ prendas }: { prendas: TryonPrenda[] }) {
           style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}
         >
           {support.map((p, i) => (
-            <Tile key={i} prenda={p} />
+            <Tile key={i} prenda={p} onCambiar={onCambiar} />
           ))}
         </div>
       </div>
@@ -168,7 +214,7 @@ export function PrendasGrid({ prendas }: { prendas: TryonPrenda[] }) {
           style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}
         >
           {sueltas.map((p, i) => (
-            <Tile key={i} prenda={p} />
+            <Tile key={i} prenda={p} onCambiar={onCambiar} />
           ))}
         </div>
       ) : null}
