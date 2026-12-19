@@ -8,6 +8,8 @@ import { Icon } from "@/components/icon";
 import { Spinner } from "@/components/spinner";
 import {
   removeItem,
+  removeItems,
+  restoreItems,
   updateItemAttrs,
   atarConjunto,
   crearPantalonDelTraje,
@@ -175,7 +177,7 @@ function IconChip({
   onClick,
   label,
 }: {
-  name: "lupa" | "sliders";
+  name: "lupa" | "sliders" | "check";
   on?: boolean;
   badge?: number;
   onClick: () => void;
@@ -207,6 +209,7 @@ function Tile({
   onTap,
   onConjunto,
   resaltada = false,
+  elegida,
 }: {
   item: ClosetItem;
   rendering?: boolean;
@@ -215,12 +218,20 @@ function Tile({
   /** Tocar el badge de conjunto: resalta a sus compañeras (handoff de carga). */
   onConjunto?: () => void;
   resaltada?: boolean;
+  /** Modo "elegir varias": undefined = modo normal; true/false = marcada o no. */
+  elegida?: boolean;
 }) {
+  const eligiendo = elegida !== undefined;
   return (
-    <button type="button" onClick={onTap} className="flex w-full flex-col gap-1.5 text-left">
+    <button
+      type="button"
+      onClick={onTap}
+      aria-pressed={eligiendo ? elegida : undefined}
+      className="flex w-full flex-col gap-1.5 text-left"
+    >
       <div
         className={`relative aspect-[3/4] overflow-hidden rounded-md border bg-surface transition-shadow ${
-          resaltada ? "border-ink ring-2 ring-ink" : "border-line"
+          resaltada || elegida ? "border-ink ring-2 ring-ink" : "border-line"
         }`}
       >
         {item.imagen ? (
@@ -255,13 +266,27 @@ function Tile({
             role="button"
             aria-label="Ver con qué va este conjunto"
             onClick={(e) => {
-              if (!onConjunto) return;
+              // Eligiendo, el badge no contesta: el toque es para marcar.
+              if (!onConjunto || eligiendo) return;
               e.stopPropagation();
               onConjunto();
             }}
             className="absolute left-1 top-1 rounded-sm bg-ink/75 px-1.5 py-0.5 text-[10px] font-medium text-bg"
           >
             conjunto
+          </span>
+        ) : null}
+        {/* La palomita del modo "elegir varias": vacía o llena, siempre en la
+            misma esquina, para que se lea qué va y qué no sin adivinar por el
+            borde. */}
+        {eligiendo ? (
+          <span
+            aria-hidden
+            className={`absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full border-2 ${
+              elegida ? "border-ink bg-ink text-bg" : "border-bg bg-ink/25 text-transparent"
+            }`}
+          >
+            <Icon name="check" size={14} />
           </span>
         ) : null}
         {/* Generando su imagen (prenda sin foto): spinner sobre el swatch. */}
@@ -331,6 +356,17 @@ export function ClosetGrid({ items }: { items: ClosetItem[] }) {
   }, [prendaEnlazada, items, router]);
   // Prenda pendiente de confirmar antes de quitarla del clóset.
   const [porQuitar, setPorQuitar] = useState<ClosetItem | null>(null);
+  // ELEGIR VARIAS (quitar por lote). `elegidas` sólo vive mientras el modo está
+  // prendido; el aviso de después guarda los ids para poder deshacer.
+  const [eligiendo, setEligiendo] = useState(false);
+  const [elegidas, setElegidas] = useState<Set<string>>(new Set());
+  const [confirmarLote, setConfirmarLote] = useState(false);
+  const [avisoLote, setAvisoLote] = useState<{ texto: string; ids: string[] } | null>(null);
+  useEffect(() => {
+    if (!avisoLote) return;
+    const t = window.setTimeout(() => setAvisoLote(null), 8000);
+    return () => window.clearTimeout(t);
+  }, [avisoLote]);
   // Auto-sanado: prendas que el usuario agregó por descripción y nunca tuvieron
   // imagen se renderizan UNA vez (texto→imagen, cacheado en el item). El tile
   // muestra el resultado en cuanto llega, sin recargar la página.
@@ -508,6 +544,60 @@ export function ClosetGrid({ items }: { items: ClosetItem[] }) {
     }
   }
 
+  function salirDeElegir() {
+    setEligiendo(false);
+    setElegidas(new Set());
+  }
+
+  function alternarElegida(id: string) {
+    setElegidas((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
+
+  // Sólo cuentan las que se VEN: si eligió y luego filtró, lo que quedó fuera
+  // de la vista no se quita a ciegas. "Se ven" incluye el chip de categoría,
+  // que NO vive en `base`: el QA cazó que con "Calzado" a la vista (20 prendas)
+  // el atajo marcaba las 109 de catálogo del clóset entero, y "quitar" se
+  // habría llevado camisas que nadie estaba mirando.
+  const enVista = grupos.flatMap((g) => g.prendas);
+  const elegidasVisibles = enVista.filter((i) => elegidas.has(i.id));
+  // El atajo para el caso que lo hizo nacer: ya fotografió su ropa y le
+  // sobran los básicos del catálogo. Elige los que se ven, no los borra: la
+  // persona revisa y desmarca lo que sí tiene.
+  const deCatalogo = enVista.filter((i) => i.source !== "photo");
+  const todoElCatalogoElegido = deCatalogo.length > 0 && deCatalogo.every((i) => elegidas.has(i.id));
+
+  async function quitarLote() {
+    const ids = elegidasVisibles.map((i) => i.id);
+    if (ids.length === 0) return;
+    setRemoved((s) => new Set([...s, ...ids]));
+    salirDeElegir();
+    const res = await removeItems(ids);
+    if (!res.ok) {
+      setRemoved((s) => new Set([...s].filter((id) => !ids.includes(id))));
+      setAvisoLote({ texto: "no pude quitarlas, intenta otra vez", ids: [] });
+      return;
+    }
+    const n = res.quitadas.length;
+    setAvisoLote({ texto: `quité ${n} ${n === 1 ? "prenda" : "prendas"}`, ids: res.quitadas });
+    router.refresh();
+  }
+
+  async function deshacerLote(ids: string[]) {
+    setAvisoLote(null);
+    const res = await restoreItems(ids);
+    if (!res.ok || res.devueltas === 0) {
+      setAvisoLote({ texto: "ya no pude devolverlas", ids: [] });
+      return;
+    }
+    setRemoved((s) => new Set([...s].filter((id) => !ids.includes(id))));
+    router.refresh();
+  }
+
   function toggleSet(set: Set<string>, setter: (s: Set<string>) => void, value: string) {
     const n = new Set(set);
     if (n.has(value)) n.delete(value);
@@ -519,7 +609,51 @@ export function ClosetGrid({ items }: { items: ClosetItem[] }) {
     <div className="flex flex-col gap-4">
       {/* Fila de búsqueda + filtros (sticky). La lupa expande un campo inline. */}
       <div className="sticky top-0 z-10 -mx-4 bg-bg px-4 py-1">
-        {searchOpen ? (
+        {eligiendo ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={salirDeElegir}
+                className="min-h-11 shrink-0 px-1 text-sm font-medium text-muted hover:text-ink"
+              >
+                Cancelar
+              </button>
+              <p className="tabular truncate text-sm font-semibold text-ink" aria-live="polite">
+                {elegidasVisibles.length === 0
+                  ? "toca las que quieres quitar"
+                  : `${elegidasVisibles.length} ${elegidasVisibles.length === 1 ? "elegida" : "elegidas"}`}
+              </p>
+              <button
+                type="button"
+                disabled={elegidasVisibles.length === 0}
+                onClick={() => setConfirmarLote(true)}
+                className="min-h-11 shrink-0 rounded-sm bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-40"
+              >
+                Quitar
+              </button>
+            </div>
+            {deCatalogo.length > 0 ? (
+              <div className="flex gap-2">
+                <Chip
+                  label={todoElCatalogoElegido ? "Ninguna de catálogo" : "Las de catálogo"}
+                  count={deCatalogo.length}
+                  on={todoElCatalogoElegido}
+                  onClick={() =>
+                    setElegidas((s) => {
+                      const n = new Set(s);
+                      for (const i of deCatalogo) {
+                        if (todoElCatalogoElegido) n.delete(i.id);
+                        else n.add(i.id);
+                      }
+                      return n;
+                    })
+                  }
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : searchOpen ? (
           <div className="flex items-center gap-2">
             <div className="flex flex-1 items-center gap-2 rounded-sm border border-accent bg-surface px-3 py-2">
               <Icon name="lupa" size={18} className="shrink-0 text-muted" />
@@ -564,6 +698,7 @@ export function ClosetGrid({ items }: { items: ClosetItem[] }) {
               badge={activeFilterCount || undefined}
               onClick={() => setFilterOpen(true)}
             />
+            <IconChip name="check" label="Elegir varias para quitar" onClick={() => setEligiendo(true)} />
           </div>
         )}
       </div>
@@ -589,9 +724,10 @@ export function ClosetGrid({ items }: { items: ClosetItem[] }) {
                     item={p}
                     rendering={rendering.has(p.id)}
                     priority={eagerIds.has(p.id)}
-                    onTap={() => setSelected(p)}
+                    onTap={() => (eligiendo ? alternarElegida(p.id) : setSelected(p))}
                     onConjunto={() => resaltaConjunto(p)}
                     resaltada={!!p.conjunto && p.conjunto === conjResaltado}
+                    elegida={eligiendo ? elegidas.has(p.id) : undefined}
                   />
                 </li>
               ))}
@@ -690,9 +826,29 @@ export function ClosetGrid({ items }: { items: ClosetItem[] }) {
         }}
       />
 
+      <ConfirmDelete
+        open={confirmarLote}
+        titulo={`¿quitar ${elegidasVisibles.length} ${elegidasVisibles.length === 1 ? "prenda" : "prendas"} del clóset?`}
+        detalle="dejan de contar para tus looks. justo después te dejo deshacerlo."
+        confirmar={elegidasVisibles.length === 1 ? "sí, quítala" : "sí, quítalas"}
+        onCancel={() => setConfirmarLote(false)}
+        onConfirm={() => {
+          setConfirmarLote(false);
+          void quitarLote();
+        }}
+      />
+
       {/* El toast del conjunto: "saco azul + pantalón azul", mientras dura el
-          resaltado. El componente ya se auto-oculta con message null. */}
-      <Toast message={avisoFreno ?? conjToast} />
+          resaltado. El componente ya se auto-oculta con message null. El del
+          lote va primero: trae el único "deshacer" de la pantalla. */}
+      <Toast
+        message={avisoLote?.texto ?? avisoFreno ?? conjToast}
+        accion={
+          avisoLote && avisoLote.ids.length > 0
+            ? { label: "deshacer", onClick: () => void deshacerLote(avisoLote.ids) }
+            : null
+        }
+      />
     </div>
   );
 }
