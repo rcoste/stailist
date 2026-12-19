@@ -179,18 +179,19 @@ describe("pedirImagen", () => {
 // guarda sin costo y el gasto de IA del panel se queda corto sin avisar. Nació
 // con el cambio a Nano Banana 2.1 (2026-10-07), el primer modelo nuevo desde
 // que existe la tabla.
-import { GEMINI_MODEL, GEMINI_MODEL_RAPIDO, GEMINI_MODEL_ROPA } from "./gemini-imagen";
+import { GEMINI_MODEL, GEMINI_MODEL_DIBUJO_TEXTO, GEMINI_MODEL_RAPIDO, GEMINI_MODEL_ROPA } from "./gemini-imagen";
 import { costoImagenUsd } from "./proveedores/precios";
 
 describe("modelos de imagen con precio", () => {
-  it("los tres modelos en uso tienen tarifa por imagen", () => {
-    for (const m of [GEMINI_MODEL, GEMINI_MODEL_RAPIDO, GEMINI_MODEL_ROPA]) {
+  it("los modelos en uso tienen tarifa por imagen", () => {
+    for (const m of [GEMINI_MODEL, GEMINI_MODEL_RAPIDO, GEMINI_MODEL_ROPA, GEMINI_MODEL_DIBUJO_TEXTO]) {
       expect(costoImagenUsd(m), m).toBeGreaterThan(0);
     }
   });
 
-  it("la ropa va en Nano Banana 2.1 y el avatar sigue en Pro (sólo se probó la ropa)", () => {
-    expect(GEMINI_MODEL_ROPA).toBe("gemini-nano-banana-2.1");
+  it("cada tarea en el modelo que se le probó: foto y try-on en NB3, texto en 2.1, avatar en Pro", () => {
+    expect(GEMINI_MODEL_ROPA).toBe("gemini-nano-banana-3");
+    expect(GEMINI_MODEL_DIBUJO_TEXTO).toBe("gemini-nano-banana-2.1");
     expect(GEMINI_MODEL).toBe("gemini-3-pro-image");
   });
 });

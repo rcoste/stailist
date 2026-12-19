@@ -25,7 +25,21 @@ export const GEMINI_MODEL_RAPIDO = "gemini-3.1-flash-image";
 
 /**
  * EL DE LA ROPA: dibujar una prenda desde tu foto (lib/extraer-prenda.ts) y
- * vestir tu avatar con un look (lib/tryon.ts). Desde el 2026-10-07.
+ * vestir tu avatar con un look (lib/tryon.ts).
+ *
+ * NANO BANANA 3 DESDE EL 2026-12-19 (v0.2.424.0). Salió el 2026-12-08 al mismo
+ * precio que 2.1. Ganado a ciegas con scripts/medir-nano-banana-3.ts (prompts
+ * reales, modelo cambiado en la URL, sin escribir nada), regla escrita antes:
+ *   - render desde foto: NB3 3 · 2.1 0 · iguales 9 (ganó en el saco de
+ *     microcuadros, la franela estampada y el suéter de punto: textura fina);
+ *   - try-on: NB3 6 · 2.1 0 · igual 1, en dos vueltas. La segunda existió
+ *     porque en la primera el NB3 siempre quedó a la derecha y Roberto siempre
+ *     eligió derecha: con NB3 a la izquierda lo volvió a elegir.
+ * Más rápido en render (8.6 s contra 10.5 s de mediana), parejo en try-on. El
+ * try-on lo calificó sólo con looks SUYOS: el parecido sólo lo juzga quien
+ * conoce a la persona.
+ *
+ * Lo que sigue es la historia de 2.1 (2026-10-07), que entró ganándole a Pro:
  *
  * Ganado a ciegas: tres rondas, 26 casos con los prompts reales de stailist
  * (ropa de hombre lisa, prendas difíciles —corbata estampada, punto beige,
@@ -43,7 +57,16 @@ export const GEMINI_MODEL_RAPIDO = "gemini-3.1-flash-image";
  * el parecido es lo que más importa. Lo que nadie dibuja bien con ningún modelo: un logo
  * repetido (bolso con monograma); ahí la foto original rinde más.
  */
-export const GEMINI_MODEL_ROPA = "gemini-nano-banana-2.1";
+export const GEMINI_MODEL_ROPA = "gemini-nano-banana-3";
+
+/**
+ * EL DIBUJO DE PRENDAS DESDE TEXTO (lib/archetype-image.ts: la cápsula ideal,
+ * las prendas descritas sin foto, los arquetipos del catálogo). Se separó de
+ * GEMINI_MODEL_ROPA el 2026-12-19 porque la prueba de Nano Banana 3 midió foto
+ * → imagen y try-on, no texto → imagen, que es otra tarea (en octubre se midió
+ * aparte con scripts/ab-dibujo-capsula.ts). Sigue en 2.1 hasta medirlo.
+ */
+export const GEMINI_MODEL_DIBUJO_TEXTO = "gemini-nano-banana-2.1";
 
 // EL SERVICIO DE IMÁGENES FALLA SOLO, Y HAY QUE CONTARLO CON ESO.
 //

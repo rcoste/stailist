@@ -2,6 +2,28 @@
 
 Cambios notables de stailist. Formato basado en [Keep a Changelog](https://keepachangelog.com/es/); versiones `MAJOR.MINOR.PATCH.MICRO`.
 
+## [0.2.424.0] - 2026-12-19 — Nano Banana 3 dibuja tus prendas y te viste
+
+Google sacó Nano Banana 3 el 2026-12-08 al mismo precio que 2.1 ($0.0336 por
+imagen de 1K). Se probó a ciegas antes de cambiar, con la regla escrita antes de
+generar (`scripts/medir-nano-banana-3.ts`: los prompts reales de la app, el
+modelo cambiado en la llamada a Google, sin escribir nada en la base).
+
+- **Dibujo de prenda desde su foto:** NB3 ganó 3, 2.1 ninguno y 9 se vieron
+  igual. Ganó donde había textura fina: cuadros pequeños, franela estampada,
+  punto. Más rápido: 8.6 s contra 10.5 s de mediana.
+- **Try-on:** NB3 ganó 6, 2.1 ninguno, 1 empate. Hubo una segunda vuelta porque
+  en la primera el modelo nuevo quedó siempre del mismo lado de la pantalla y
+  podía ser costumbre de tocar ese lado; con los lados repartidos, ganó otra vez.
+  Se calificó sólo con looks del propio evaluador, porque el parecido sólo lo
+  juzga quien conoce a la persona.
+- **Lo que NO cambia:** el dibujo de prendas desde texto (cápsula ideal,
+  prendas descritas sin foto, arquetipos) se separó en su propia constante,
+  `GEMINI_MODEL_DIBUJO_TEXTO`, y se queda en 2.1: es otra tarea y no se midió.
+  El avatar sigue en Pro.
+- `lib/proveedores/precios.ts` trae la tarifa de NB3 (el test la exige para todo
+  modelo en uso).
+
 ## [0.2.423.0] - 2026-12-19 — "otro look" que de verdad sea otro
 
 En las rachas de "otro look" (varias generaciones con menos de 20 min entre
