@@ -1,4 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { looksDeLaRacha, prendasCansadasDeLaRacha, type Racha } from "./racha";
+import { alcanceDeFormalidad } from "./alcance";
+import type { Formalidad } from "@/lib/formalidad";
 import {
   orderClosetForEngine,
   type EngineContext,
@@ -48,6 +51,13 @@ export type BaseDelMotor = {
   /** El clóset SIN vetos: para re-inyectar un ancla que la persona fijó a propósito. */
   allItems: EngineItem[];
   recentCombos: string[][];
+  /**
+   * Los looks de la RACHA: los pedidos en las últimas horas para hoy (ni
+   * planeados ni de la semana), principales y alternos. Es lo que la persona
+   * acaba de ver antes de pedir "otro look" (lib/engine/racha.ts). Opcional
+   * para que las bases armadas a mano (scripts, tests) no tengan que traerla.
+   */
+  racha?: Racha;
   tasteSignal: TasteSignal;
   /**
    * "No la tengo a la mano" (migración 0191): id → la fecha LOCAL en que no
@@ -80,7 +90,7 @@ export async function cargarBaseDelMotor(
       .is("deleted_at", null),
     supabase
       .from("outfits")
-      .select("item_ids")
+      .select("item_ids, created_at, planned_for, plan_semana, grupo_generacion")
       .eq("user_id", userId)
       // Un look borrado no debe seguir restringiendo lo que te armo.
       .is("deleted_at", null)
@@ -124,6 +134,16 @@ export async function cargarBaseDelMotor(
       items,
       allItems,
       recentCombos: (recentRes.data ?? []).map((o) => o.item_ids as string[]),
+      racha: looksDeLaRacha(
+        (recentRes.data ?? []) as {
+          item_ids: string[];
+          created_at: string;
+          planned_for: string | null;
+          plan_semana: unknown;
+          grupo_generacion: string | null;
+        }[],
+        Date.now()
+      ),
       tasteSignal,
       noDisponibleEl: new Map(
         noDispRes.error
@@ -193,6 +213,12 @@ export type PeticionDeLook = {
    * "no me late". Sólo para esta petición; no se guarda.
    */
   excluirItemIds?: string[] | null;
+  /**
+   * "Otro look" que de verdad sea otro (lib/engine/racha.ts): deja fuera las
+   * prendas que ya salieron en 2+ looks de la racha. Sólo el look de HOY lo
+   * pide; ni el día planeado, ni la semana, ni el comparador.
+   */
+  evitarRepetirRacha?: boolean;
 };
 
 /**
@@ -231,6 +257,14 @@ export function recortarPlan(plan: unknown): string | null {
  * anti sesgo posicional): dos llamadas con la misma base ven órdenes distintos,
  * igual que producción — un arnés que barajara una sola vez mediría otra cosa.
  */
+function anclasPedidas(p: Pick<PeticionDeLook, "seedItemIds" | "seedItemId">): string[] {
+  return Array.isArray(p.seedItemIds)
+    ? p.seedItemIds.filter((x): x is string => typeof x === "string" && !!x)
+    : typeof p.seedItemId === "string" && p.seedItemId
+      ? [p.seedItemId]
+      : [];
+}
+
 export function construirContexto(
   base: BaseDelMotor,
   p: PeticionDeLook
@@ -246,7 +280,23 @@ export function construirContexto(
   // "no la tengo", el ancla gana (el bucle de abajo la re-inyecta desde
   // allItems) — elegirla explícitamente dice más que la marca de la mañana.
   const fuera = prendasFueraDelLook(base.noDisponibleEl ?? new Map(), p);
-  const items = base.items.filter((i) => !fuera.has(i.id));
+  let items = base.items.filter((i) => !fuera.has(i.id));
+  // Las cansadas de la racha salen DESPUÉS de lo no disponible: las
+  // alternativas se cuentan sobre lo que de verdad puede usar hoy. Y antes de
+  // las anclas, que se re-inyectan abajo si hiciera falta.
+  if (p.evitarRepetirRacha && base.racha?.looks.length) {
+    const cansadas = prendasCansadasDeLaRacha(base.racha, items, anclasPedidas(p));
+    const sinCansadas = items.filter((i) => !cansadas.has(i.id));
+    // Y nunca a costa del código de vestimenta: si sin ellas el clóset deja de
+    // dar para lo que pidió (el único traje ya salió), repetir gana. Sin esto
+    // la regla convertiría un "otro look" en un falso "tu clóset no alcanza".
+    const formalidad = (p.formality as Formalidad | null) ?? null;
+    const genero = profile.gender as "hombre" | "mujer" | null;
+    const rompeElCodigo =
+      alcanceDeFormalidad(sinCansadas, formalidad, genero).faltaLoEsencial &&
+      !alcanceDeFormalidad(items, formalidad, genero).faltaLoEsencial;
+    if (cansadas.size && !rompeElCodigo) items = sinCansadas;
+  }
   // Se aceptan las dos formas y se normaliza a lista: `seedItemIds` es la nueva
   // y `seedItemId` la de antes. Sin esto, una llamada vieja (un cliente sin
   // recargar, un test) perdería el ancla en silencio, que es exactamente la

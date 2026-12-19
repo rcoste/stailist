@@ -301,6 +301,8 @@ export async function generateInto(
       // la tengo a la mano" quedan fuera. Una marca de hoy no toca el jueves.
       fecha: plannedFor ?? fechaLocalDe(body),
       excluirItemIds: excluidasDe(body),
+      // "Otro look" que sea otro: sólo el look de HOY, donde vive la racha.
+      evitarRepetirRacha: !plannedFor,
     });
     // Las que el contexto RESOLVIÓ — pueden ser menos que las pedidas: una
     // prenda borrada se cae y las demás siguen. Nombre propio para no tapar a
