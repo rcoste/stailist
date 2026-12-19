@@ -2,6 +2,38 @@
 
 Cambios notables de stailist. Formato basado en [Keep a Changelog](https://keepachangelog.com/es/); versiones `MAJOR.MINOR.PATCH.MICRO`.
 
+## [0.2.423.0] - 2026-12-19 — "otro look" que de verdad sea otro
+
+En las rachas de "otro look" (varias generaciones con menos de 20 min entre
+sí), el 43% de las prendas de cada look nuevo ya se había enseñado minutos
+antes, y más de la mitad de esa repetición tenía con qué evitarse: le pasó a 22
+personas en 120 días. El caso que lo destapó: unos tenis en 10 de los 17 looks
+de una racha de siete "otro look" en catorce minutos. Lo que había no miraba la
+racha: `recentCombos` prohíbe repetir un look ENTERO, y la rotación mira 14 días
+y sólo desempata.
+
+- `lib/engine/racha.ts`: al pedir el look de hoy, descansan las prendas del look
+  que estaba EN PANTALLA y las que ya salieron en 2+ looks de la racha (3 h).
+  Va en código, no en el prompt: sólo actúa cuando hay racha.
+- Una prenda sólo descansa si quedan 2+ **intercambiables sin enseñar**: misma
+  categoría y formalidad igual o a un escalón (unos tenis ceden a unos
+  mocasines, nunca a unos oxford). Con una sola alternativa se queda: forzar la
+  única opción se nota al ponérselo. Nunca accesorios, nunca anclas, y nunca si
+  rompe el código de vestimenta pedido (`alcanceDeFormalidad`).
+- Sólo el look de HOY (`evitarRepetirRacha: !plannedFor`): el día planeado, la
+  semana, el viaje y el comparador no cambian.
+- **Medido en seco, cinco rondas** (`scripts/medir-otro-look.ts`: A/B con el
+  pipeline de producción sobre momentos reales, 30 nuevos por ronda, vara
+  escrita antes de cada una, sin escribir en ninguna cuenta). Sin votos de
+  Roberto, por decisión suya; los compensan el conteo, la rúbrica pareada y el
+  juez de producción. Las rondas 1-3 fallaron porque la vara contaba repetición
+  inevitable y la protección era gruesa. La ronda 4 sacó todo lo enseñado: la
+  evitable bajó de 60 a 0, pero la calidad cayó (−0.16, A ganó 20-9), porque
+  las prendas que más se repiten son las mejores del clóset. **Ronda 5 (esta
+  versión): repetición evitable 58 → 26, rúbrica −0.06 ± 0.10, 14-13, rechazos
+  del juez 6 → 1.** Límite: el intervalo de calidad es ancho (hasta ~−0.25 en el
+  peor caso), así que se vigila con uso real.
+
 ## [0.2.422.0] - 2026-12-19 — quitar varias prendas del clóset de un jalón
 
 Una usuaria nueva subió dos fotos, la app la mandó a completar con la lista de
