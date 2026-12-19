@@ -1,4 +1,4 @@
-import { pedirImagen, GEMINI_MODEL_ROPA } from "@/lib/gemini-imagen";
+import { pedirImagen, GEMINI_MODEL_DIBUJO_TEXTO } from "@/lib/gemini-imagen";
 import type { QuienMide } from "@/lib/recibos";
 // Generación de la imagen flat-lay de un básico (estilo A) con Gemini.
 //
@@ -82,7 +82,7 @@ export async function generateArchetypeImage(
   // que se quedaba sin imagen.
   const r = await pedirImagen(
     [{ text: buildImagePrompt(desc, type, gender) }],
-    { modelo: GEMINI_MODEL_ROPA, aspecto: aspect, ctx: ctx ?? null }
+    { modelo: GEMINI_MODEL_DIBUJO_TEXTO, aspecto: aspect, ctx: ctx ?? null }
   );
   if ("motivo" in r) {
     console.error(`[archetype-image] ${r.motivo}`);

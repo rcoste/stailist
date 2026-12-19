@@ -126,8 +126,12 @@ export const PRECIOS_IMAGEN: Record<string, number> = {
   // Nano Banana Pro. Desde el 2026-10-07 sólo avatar, destinos y los try-on de
   // wishlist: render de prenda y try-on pasaron a Nano Banana 2.1.
   "gemini-3-pro-image": 0.134,
-  // Nano Banana 2.1 (GEMINI_MODEL_ROPA): render de prenda y try-on. $0.0336
-  // por imagen de 1K, según la página de precios de Gemini del 2026-10-07.
+  // Nano Banana 3 (GEMINI_MODEL_ROPA desde el 2026-12-19): render de prenda
+  // desde foto y try-on. $0.0336 por imagen de 1K, igual que 2.1 hasta 4K
+  // (salió el 2026-12-08; el precio, de fuentes que citan la página de Gemini).
+  "gemini-nano-banana-3": 0.0336,
+  // Nano Banana 2.1 (GEMINI_MODEL_DIBUJO_TEXTO): dibujo de prendas desde texto.
+  // $0.0336 por imagen de 1K, según la página de precios de Gemini del 2026-10-07.
   "gemini-nano-banana-2.1": 0.0336,
   // Nano Banana 2. Sólo los arquetipos del catálogo (lib/archetype-image.ts).
   "gemini-3.1-flash-image": 0.067,
