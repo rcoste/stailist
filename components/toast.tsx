@@ -17,7 +17,12 @@ export function Toast({
   accion,
 }: {
   message: string | null;
-  accion?: { label: string; href: string } | null;
+  /**
+   * `href` lleva al sitio donde quedó la cosa; `onClick` la deshace (quitar
+   * varias prendas del clóset: con 55 fotos de por medio, el aviso tiene que
+   * poder echarse atrás).
+   */
+  accion?: { label: string; href: string } | { label: string; onClick: () => void } | null;
 }) {
   if (!message) return null;
   return (
@@ -27,7 +32,15 @@ export function Toast({
     >
       <div className="toast-pop flex items-center gap-3 rounded-md bg-ink px-5 py-3 text-center text-sm font-medium text-on-accent shadow-[0_10px_30px_rgba(20,20,20,.25)]">
         <span>{message}</span>
-        {accion ? (
+        {accion && "onClick" in accion ? (
+          <button
+            type="button"
+            onClick={accion.onClick}
+            className="pointer-events-auto -my-3 shrink-0 py-3 text-sm font-bold text-on-accent underline underline-offset-[3px]"
+          >
+            {accion.label}
+          </button>
+        ) : accion ? (
           // El contenedor es pointer-events-none para no bloquear la pantalla;
           // el enlace se los devuelve para poder tocarlo.
           <Link

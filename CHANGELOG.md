@@ -2,6 +2,35 @@
 
 Cambios notables de stailist. Formato basado en [Keep a Changelog](https://keepachangelog.com/es/); versiones `MAJOR.MINOR.PATCH.MICRO`.
 
+## [0.2.422.0] - 2026-12-19 — quitar varias prendas del clóset de un jalón
+
+Una usuaria nueva subió dos fotos, la app la mandó a completar con la lista de
+básicos, marcó 55 prendas de catálogo y, cuando ya tenía su ropa real
+fotografiada, las quitó UNA POR UNA: cuatro toques cada una (ficha → quitar →
+confirmar), 55 veces, en dos minutos. 23 de las 32 personas con 10 o más fotos
+propias todavía cargan prendas de catálogo (27 en promedio).
+
+- Una palomita junto a los filtros prende el modo "elegir varias": tocar una
+  prenda la marca en vez de abrir su ficha, y arriba queda la barra con
+  cancelar, cuántas van y "quitar".
+- **"Las de catálogo"** las MARCA, no las quita: la persona revisa y desmarca la
+  camiseta blanca que sí tiene antes de quitar. Puede haber básicos de catálogo
+  que representan ropa real que nadie ha fotografiado.
+- Sólo cuenta lo que se ve: con un filtro de categoría puesto, el atajo y el
+  lote se quedan en esa categoría (lo cazó el QA: con "Calzado" a la vista el
+  atajo marcaba el catálogo del clóset entero).
+- Confirma con el número, y después el aviso trae **"deshacer"** durante 8 s.
+  Equivocarse con fotos propias no se arregla "volviéndolas a agregar": habría
+  que volver a tomarlas. Como el borrado es suave, deshacer es devolverles
+  `deleted_at = null`, y sólo para lo quitado en los últimos 10 minutos (es el
+  botón del aviso, no una papelera).
+- `removeItems` / `restoreItems` en `app/closet/actions.ts`: cada prenda deja su
+  `item_deleted` como siempre, ahora con `lote: true`. El deshacer no escribe
+  evento (no hay tipo para eso): un `item_deleted` cuya prenda sigue viva es un
+  borrado deshecho.
+- `Toast` acepta una acción con `onClick` además de un enlace.
+- Sin IA, sin migración.
+
 ## [0.2.421.0] - 2026-12-05 — cambiar una prenda del look
 
 Cada prenda del look del día (y de los planeados) trae un botón ↻ en su esquina.

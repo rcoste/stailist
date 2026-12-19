@@ -217,6 +217,82 @@ export async function removeItem(id: string): Promise<{ ok: boolean }> {
   return { ok: true };
 }
 
+// QUITAR VARIAS DE UN JALÓN. Nació de una usuaria nueva que, con su ropa real
+// ya fotografiada, quitó 55 prendas de catálogo UNA POR UNA (cuatro toques cada
+// una: ficha → quitar → confirmar) en dos minutos. Es el mismo borrado suave de
+// removeItem, sólo que por lote, y deja el mismo rastro por prenda para que el
+// conteo de `item_deleted` siga significando lo mismo.
+//
+// El tope (300) no es de negocio: es para que un id corrupto en el cliente no
+// mande miles de filas. El clóset más grande de la base anda en 130.
+const LOTE_MAX = 300;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function idsValidos(ids: unknown): string[] | null {
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > LOTE_MAX) return null;
+  // Uno malo tumba el lote entero: mejor no quitar nada que quitar a medias.
+  if (!ids.every((x) => typeof x === "string" && UUID_RE.test(x))) return null;
+  return [...new Set(ids as string[])];
+}
+
+export async function removeItems(ids: string[]): Promise<{ ok: boolean; quitadas: string[] }> {
+  const limpios = idsValidos(ids);
+  if (!limpios) return { ok: false, quitadas: [] };
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, quitadas: [] };
+
+  const { data, error } = await supabase
+    .from("items")
+    .update({ deleted_at: new Date().toISOString() })
+    .in("id", limpios)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .select("id");
+  if (error || !data) return { ok: false, quitadas: [] };
+  const quitadas = data.map((r) => r.id as string);
+  if (quitadas.length > 0) {
+    await registrarEvento(
+      supabase,
+      quitadas.map((id) => ({ user_id: user.id, type: "item_deleted", data: { item_id: id, lote: true } }))
+    );
+  }
+  revalidatePath("/closet");
+  return { ok: true, quitadas };
+}
+
+// EL "DESHACER" DEL LOTE. Un error de dedo con 55 prendas fotografiadas no se
+// arregla "volviéndolas a agregar": habría que volver a tomar 55 fotos. Como el
+// borrado es suave, deshacer es devolverles `deleted_at = null`.
+//
+// Sólo deshace lo que se quitó hace poco (10 min): es el botón del aviso, no una
+// papelera, y sin esa ventana cualquier id viejo se podría resucitar desde aquí.
+// No escribe evento (no hay tipo para eso en events_type_check): un
+// `item_deleted` cuya prenda sigue viva ES un borrado deshecho — así se lee.
+export async function restoreItems(ids: string[]): Promise<{ ok: boolean; devueltas: number }> {
+  const limpios = idsValidos(ids);
+  if (!limpios) return { ok: false, devueltas: 0 };
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, devueltas: 0 };
+
+  const desde = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  const { data, error } = await supabase
+    .from("items")
+    .update({ deleted_at: null })
+    .in("id", limpios)
+    .eq("user_id", user.id)
+    .gte("deleted_at", desde)
+    .select("id");
+  if (error || !data) return { ok: false, devueltas: 0 };
+  revalidatePath("/closet");
+  return { ok: true, devueltas: data.length };
+}
+
 // Edita los atributos de una prenda FOTOGRAFIADA (corrige lo que la IA leyó mal).
 // Solo aplica a source='photo': los arquetipos derivan su display del catálogo,
 // así que editarlos no tendría efecto (se podan, no se editan).
